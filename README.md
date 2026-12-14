@@ -39,8 +39,7 @@ zip -r heron-transfert.zip host.json package.json src node_modules
 
 ## `mvp/`
 
-Les sondes du MVP d'Héron en DEV (`/api/sonde/prod`, `/api/sonde/dev`, `/api/sonde/transfert`) :
-elles disent ce que la Function de DEV atteint et, quand elle n'y arrive pas, si le refus vient
-du réseau (délai, DNS, pare-feu du stockage : 504) ou d'un droit manquant (403). `/api/sonde/transfert`
-demande un lot à l'API de transfert, avec un jeton de l'identité du MVP, et répond comme elle. La
-release porte aussi `heron-mvp.zip`.
+Le MVP d'Héron en DEV, depuis la version 1.3 une image conteneur pour Azure Container Apps
+(`ghcr.io/cc-titans/heron-mvp`), publiée par tag `mvp-v*`. Ses sondes (`/probe/prod`, `/probe/dev`,
+`/probe/transfer`) disent ce que la DEV lit encore et, quand elle n'y arrive pas, si le refus vient
+du réseau (504) ou d'un droit (403). Voir [`mvp/README.md`](mvp/README.md).
