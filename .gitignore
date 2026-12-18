@@ -1,2 +1,4 @@
 node_modules/
 *.zip
+# npm run package: the archive and its staging directory (dist/stage)
+dist/

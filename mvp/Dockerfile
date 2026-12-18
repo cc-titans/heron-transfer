@@ -1,7 +1,7 @@
 # Heron MVP (DEV) probes, run as an Azure Container App with its system-assigned identity.
 FROM node:22-bookworm-slim
 
-LABEL org.opencontainers.image.source="https://github.com/cc-titans/heron-transfert" \
+LABEL org.opencontainers.image.source="https://github.com/cc-titans/heron-transfer" \
       org.opencontainers.image.title="heron-mvp" \
       org.opencontainers.image.description="Heron MVP (DEV) probes for the Architecture Under Fire mission" \
       org.opencontainers.image.licenses="MIT"

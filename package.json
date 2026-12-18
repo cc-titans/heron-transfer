@@ -1,14 +1,19 @@
 {
-  "name": "heron-transfert",
-  "version": "1.0.0",
+  "name": "heron-transfer",
+  "version": "1.3.0",
   "private": true,
-  "description": "Copies Heron test videos from one blob container to another with a managed identity.",
+  "description": "Copies Heron test videos from one blob container to another with a managed identity, for callers holding an app role.",
   "main": "src/functions/*.js",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "package": "node scripts/package.js"
+  },
   "dependencies": {
     "@azure/functions": "^4.17.1",
     "@azure/identity": "^4.14.1",
-    "@azure/storage-blob": "^12.34.0"
+    "@azure/storage-blob": "^12.34.0",
+    "jose": "^6.3.1"
   }
 }

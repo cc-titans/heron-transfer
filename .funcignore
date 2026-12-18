@@ -1,2 +1,6 @@
 *.md
 test/
+mvp/
+scripts/
+dist/
+.github/

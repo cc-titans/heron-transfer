@@ -1,45 +1,85 @@
-# heron-transfert
+# heron-transfer
 
-Function Azure (Node 20, modèle v4) qui copie les vidéos d'essai d'Héron d'un conteneur de blobs
-vers un autre, avec l'identité managée de la Function. Code de démonstration de la mission
-*Architecture Under Fire* (CloudChrono) : il ne contient aucun secret.
+Azure Function (Node 22, v4 programming model) that copies Heron's test videos from one blob
+container to another with the Function's managed identity. Demo code for the *Architecture Under
+Fire* mission (CloudChrono): it holds no secret.
 
 ## Routes
 
-| Méthode | Route | Effet |
+| Method | Route | Auth | Effect |
+|---|---|---|---|
+| GET | `/api/transfers/health` | anonymous | `200 {"ok":true,"source":"<account>/<container>","target":"<account>/<container>"}`, or `503 {"ok":false,"missing":[...]}` naming the app settings that are missing. |
+| POST | `/api/transfers` | see below | Copies blobs from the source to the target and answers `202 {"ok","copied","failed"}` (`502` when every copy failed). Optional body: `{"prefix": "…", "limit": 20}` (100 at most). |
+
+## Settings
+
+| Setting | Example | Role |
 |---|---|---|
-| GET | `/api/transferts/sante` | Dit si les quatre réglages sont présents, et ce qui sera copié vers où. |
-| POST | `/api/transferts` | Copie les blobs de la source vers la cible et répond 202. Corps facultatif : `{"prefix": "…", "limit": 20}` (100 au plus). |
+| `SOURCE_ACCOUNT` | `<source account name>` | source storage account |
+| `SOURCE_CONTAINER` | `trials` | source container |
+| `TARGET_ACCOUNT` | `<target account name>` | target storage account |
+| `TARGET_CONTAINER` | `videos-dev` | target container |
+| `AUTH_TENANT_ID` | `<tenant GUID>` | Entra tenant that issues the callers' tokens |
+| `AUTH_AUDIENCE` | `api://<appId>` | audience the token must carry; empty turns the caller check off |
+| `AUTH_REQUIRED_ROLE` | `Transfers.Request` | app role the token must carry; empty accepts any valid token for the audience |
+| `AZURE_CLIENT_ID` | optional | user-assigned managed identity; empty means the system-assigned one |
 
-La Function n'authentifie pas ses appelants : elle est faite pour être publiée derrière une
-passerelle d'API qui le fait (jeton Entra, rôle d'application).
+The identity needs *Storage Blob Data Reader* on the source and *Storage Blob Data Contributor*
+on the target.
 
-## Réglages
+## Caller check
 
-| Réglage | Exemple |
+`POST /api/transfers` verifies an Entra access token when `AUTH_AUDIENCE` is set: signature
+against the tenant's keys (`https://login.microsoftonline.com/<AUTH_TENANT_ID>/discovery/v2.0/keys`),
+expiry (60 s of clock tolerance), issuer and audience, then the `roles` claim. Both token versions
+are accepted:
+
+| Token | Issuer | Audience |
+|---|---|---|
+| v1 (a managed identity asking for `resource=api://<appId>`) | `https://sts.windows.net/<tenant>/` | `api://<appId>` |
+| v2 | `https://login.microsoftonline.com/<tenant>/v2.0` | `<appId>` |
+
+| Situation | Answer |
 |---|---|
-| `SOURCE_ACCOUNT` | compte de stockage source |
-| `SOURCE_CONTAINER` | `essais` |
-| `TARGET_ACCOUNT` | compte de stockage cible |
-| `TARGET_CONTAINER` | `videos-dev` |
-| `AZURE_CLIENT_ID` | facultatif : identité managée affectée par l'utilisateur ; vide = identité système |
+| `AUTH_AUDIENCE` empty or unset | no check: anyone who reaches the Function can start a transfer (logged as not authenticated) |
+| `AUTH_AUDIENCE` set, `AUTH_TENANT_ID` empty | `503 {"ok":false,"missing":["AUTH_TENANT_ID"]}`: a half-configured gate stays closed |
+| no `Authorization: Bearer` header | `401 {"ok":false,"error":"missing_token"}` |
+| not a JWT | `401 malformed_token` |
+| signature not from the tenant's keys | `401 bad_signature` |
+| another tenant's issuer | `401 wrong_issuer` |
+| token for another audience | `401 wrong_audience` |
+| expired | `401 token_expired` |
+| valid token without `AUTH_REQUIRED_ROLE` in `roles` | `403 {"ok":false,"error":"missing_role"}` |
+| Entra keys unreachable | `503 {"ok":false,"error":"keys_unavailable"}` |
 
-L'identité doit avoir *Storage Blob Data Reader* sur la source et *Storage Blob Data Contributor*
-sur la cible.
+Every `401` carries `WWW-Authenticate: Bearer error="invalid_token"`. Every refusal is logged as a
+warning with its reason and the token's `oid` and `appid` (`azp` in v2) when it could be decoded;
+the token itself is never logged.
 
-## Paquet
-
-Chaque release porte `heron-transfert.zip` (code et `node_modules`), prêt pour un déploiement
-« zip » ou Flex Consumption.
+## Tests
 
 ```sh
-npm install --omit=dev
-zip -r heron-transfert.zip host.json package.json src node_modules
+npm ci
+npm test
 ```
+
+The tests sign their own tokens with a throwaway key: nothing reaches Entra or Azure Storage.
+
+## Package
+
+Each release carries `heron-transfer.zip` (`host.json`, `package.json`, `package-lock.json`,
+`src/` and the production `node_modules`, at the root of the archive), ready for a Flex
+Consumption deployment:
+
+```sh
+npm run package   # writes dist/heron-transfer.zip
+```
+
+Release v1.3: `https://github.com/cc-titans/heron-transfer/releases/download/v1.3/heron-transfer.zip`
 
 ## `mvp/`
 
-Le MVP d'Héron en DEV, depuis la version 1.3 une image conteneur pour Azure Container Apps
-(`ghcr.io/cc-titans/heron-mvp`), publiée par tag `mvp-v*`. Ses sondes (`/probe/prod`, `/probe/dev`,
-`/probe/transfer`) disent ce que la DEV lit encore et, quand elle n'y arrive pas, si le refus vient
-du réseau (504) ou d'un droit (403). Voir [`mvp/README.md`](mvp/README.md).
+Heron's DEV MVP, since version 1.3 a container image for Azure Container Apps
+(`ghcr.io/cc-titans/heron-mvp`), published from `mvp-v*` tags. Its probes (`/probe/prod`,
+`/probe/dev`, `/probe/transfer`) tell what the DEV can still read and, when it cannot, whether the
+refusal comes from the network (504) or from a permission (403). See [`mvp/README.md`](mvp/README.md).
